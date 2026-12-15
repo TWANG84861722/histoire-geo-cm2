@@ -313,7 +313,7 @@ function revWhen(id){const r=S.rev[id];if(!r)return'';const t=dstr(),d=r.due;con
 function revCard(){
   const due=revDue().length,tom=Object.values(S.rev).filter(r=>r.due===dstr(1)).length;
   if(!due&&!tom)return'';
-  return `<div class="card" style="margin-top:16px;border-color:var(--accent);display:grid;gap:10px"><b style="font-family:var(--display)">${due?`📅 Révisions du jour : ${due} question${due>1?'s':''}`:'📅 Rien à réviser aujourd’hui'}</b><p class="note" style="margin:0">Chaque erreur revient le 2e, le 4e et le 7e jour. Réussie trois fois, elle quitte les « Erreurs ».${tom?` Demain : ${tom} question${tom>1?'s':''}.`:''}</p>${due?`<button class="btn wide" id="revStart">${IC.redo}Commencer la révision</button>`:''}</div>`}
+  return `<div class="card" style="margin-top:16px;border-color:var(--accent);display:grid;gap:10px"><b style="font-family:var(--display)">${due?`📅 Révisions du jour : ${due} question${due>1?'s':''}`:'📅 Rien à réviser aujourd’hui'}</b><p class="note" style="margin:0">Chaque erreur revient le 2e, le 4e et le 7e jour. Réussie trois fois, elle quitte les « Erreurs ». Une révision se fait en tours : les questions ratées reviennent au tour suivant, jusqu’à zéro faute.${tom?` Demain : ${tom} question${tom>1?'s':''}.`:''}</p>${due?`<button class="btn wide" id="revStart">${IC.redo}Commencer la révision</button>`:''}</div>`}
 
 let SYNC={ref:null,state:'local',timer:null};
 function merge(a,b){
@@ -880,6 +880,11 @@ function startLesson(o){
 }
 function closeLesson(fromBack){if(!fromBack)popLessonState();stopAudio();if(L&&L.tick)clearInterval(L.tick);L=null;document.body.style.overflow='';if(canSpeak)try{speechSynthesis.cancel()}catch(e){};renderApp()}
 function next(){
+  if(!L.queue.length&&L.rev&&L.redo&&L.redo.length){   // révision par tours : les questions ratées reviennent au tour suivant, jusqu'à zéro faute
+    stopAudio();const n=L.redo.length;L.round=(L.round||1)+1;L.queue=shuffle(L.redo);L.redo=[];L.total+=n;L.cur=null;L.checked=true;
+    shell(`<div class="result" style="display:grid;gap:12px;justify-items:center;text-align:center;padding-top:24px"><div style="color:var(--accent);width:72px;height:72px">${IC.redo.replace('<svg','<svg width="72" height="72"')}</div><h2 style="margin:0">Tour ${L.round}</h2><p style="margin:0;color:var(--muted)">${n} question${n>1?'s':''} ratée${n>1?'s':''} au tour précédent : on recommence jusqu’à zéro faute.</p></div>`,
+      `<div class="lfin"><button class="btn wide" id="cont">Commencer le tour ${L.round}</button></div>`);
+    $('#cont').focus({preventScroll:true});return}
   if(!L.queue.length)return L.mode==='exam'?finishExam():finish();
   stopAudio();
   L.cur=L.queue.shift();L.sel=null;L.checked=false;L.mm=0;
@@ -932,7 +937,7 @@ document.addEventListener('click',ev=>{
     if(t.id==='remindCopy'){tab='me';renderApp();window.scrollTo&&window.scrollTo(0,document.body.scrollHeight);backupClick({id:'copyCode',dataset:{}});return}
     if(t.dataset.tab){tab=t.dataset.tab;renderApp();window.scrollTo(0,0);return}
     if(t.dataset.node){const id=t.dataset.node;if(!unlocked(id))return;prepareAudio({mode:id.endsWith('r')?'review':'lesson',node:id,items:lessonItems(id)});return}
-    if(t.id==='revStart'){const ids=revDue().slice(0,20);prepareAudio({mode:'miss',rev:true,items:ids.map(id=>({t:'qcm',id}))});return}
+    if(t.id==='revStart'){const ids=shuffle(revDue());prepareAudio({mode:'miss',rev:true,items:ids.map(id=>({t:'qcm',id}))});return}
     if(t.id==='practiceMiss'){const ids=shuffle(Object.keys(S.miss).filter(id=>Q[id])).slice(0,10);prepareAudio({mode:'miss',items:ids.map(id=>({t:'qcm',id}))});return}
     if(t.id==='startExam'){const items=[];EXAM_MIX.forEach((n,ti)=>shuffle(DATA[ti].q.map(q=>q.id)).slice(0,n).forEach(id=>items.push({t:'qcm',id})));prepareAudio({mode:'exam',items:shuffle(items)});return}
     if(t.id==='ansSw'){setAutoAns(!AUTOANS);renderApp();return}
@@ -978,7 +983,7 @@ function check(){
   else{
     ok=L.sel===0;const q=Q[it.id];
     if(ok){L.right++;if(!L.wrong.has(it.id))L.first++;S.known[it.id]=true;if(L.rev&&!L.wrong.has(it.id))revPass(it.id)}
-    else{L.wrong.add(it.id);S.miss[it.id]=(S.miss[it.id]||0)+1;revFail(it.id);L.queue.push(it)}
+    else{L.wrong.add(it.id);S.miss[it.id]=(S.miss[it.id]||0)+1;revFail(it.id);if(L.rev)(L.redo=L.redo||[]).push(it);else L.queue.push(it)}
     document.querySelectorAll('.opt').forEach(b=>{b.disabled=true;const oi=+b.dataset.opt;if(oi===0)b.classList.add('right');else if(oi===L.sel&&!ok)b.classList.add('wrong')});
     
   }
@@ -1052,7 +1057,7 @@ function finishExam(){
 /* ============ 反馈问题：GitHub Issue / 邮件 / 复制发微信 ============ */
 const REPO='https://github.com/TWANG84861722/histoire-geo-cm2';
 const MAIL=['twang8496','gmail.com'].join('@');   // 运行时拼出，减少被抓取
-const BUILD='2026-11-22 17:01 cm2-histgeo';
+const BUILD='2026-12-15 20:57 cm2-histgeo';
 const FB_TYPES=['Audio mal prononcé','Réponse fausse','Explication erronée','Bug','Suggestion','Autre'];
 let FB=null;
 function openFeedback(qid){FB={qid:qid||null,type:qid?'Audio mal prononcé':'Bug',text:''};drawFeedback()}
